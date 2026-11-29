@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Examify Teacher (Firebase Real-Time)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- FIREBASE SDK COMPAT -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+    <style>
+        .glass { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px); border: 1px solid rgba(34, 197, 94, 0.2); }
+        .glow-green { box-shadow: 0 0 25px rgba(34, 197, 94, 0.4); }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-emerald-500 selection:text-white">
+
+    <!-- AUTH SCREEN -->
+    <div id="authScreen" class="flex items-center justify-center min-h-screen p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-md glow-green relative overflow-hidden">
+            <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald-500/20 rounded-full blur-2xl"></div>
+            <div class="text-center mb-6">
+                <div class="inline-flex p-3 bg-emerald-500/10 rounded-2xl border border-emerald-500/30 text-emerald-400 text-3xl mb-3">
+                    <i class="fa-solid fa-chalkboard-user"></i>
+                </div>
+                <h1 id="authTitle" class="text-2xl font-bold tracking-wider text-emerald-400">EXAMIFY TEACHER</h1>
+                <p id="authSubtitle" class="text-xs text-slate-400 mt-1">Portal Guru & Pembuat Soal Real-Time</p>
+            </div>
+            
+            <form id="authForm" class="space-y-4">
+                <div id="regFields" class="hidden space-y-4">
+                    <div>
+                        <label class="text-xs text-slate-300 font-medium">NAMA LENGKAP & GELAR</label>
+                        <input type="text" id="regName" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500" placeholder="Bapak Ahmad S.Pd.">
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-300 font-medium">MATA PELAJARAN</label>
+                        <input type="text" id="regSubject" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500" placeholder="Matematika Minat">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="text-xs text-slate-300 font-medium">NAMA SERVER SEKOLAH</label>
+                    <input type="text" id="serverInput" required class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500" placeholder="MAN 1's Server">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-300 font-medium">KODE IDENTIK PERANGKAT</label>
+                    <input type="text" id="deviceCode" required class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500" placeholder="TCH-01">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-300 font-medium">SANDI</label>
+                    <input type="password" id="authPassword" required class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500" placeholder="••••••••">
+                </div>
+
+                <div id="loginErrorBox" class="hidden bg-rose-500/10 border border-rose-500/30 p-3 rounded-xl text-rose-400 text-xs">
+                    <p class="font-semibold" id="errorMsgText"><i class="fa-solid fa-triangle-exclamation mr-1"></i> Data guru belum terdaftar atau sandi salah!</p>
+                </div>
+
+                <button type="submit" id="authSubmitBtn" class="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 rounded-xl font-bold text-white shadow-lg shadow-emerald-500/25 transition cursor-pointer">MASUK PORTAL GURU</button>
+
+                <div class="text-center pt-2">
+                    <button type="button" onclick="toggleAuthMode()" id="toggleAuthText" class="text-xs text-emerald-400 hover:underline font-semibold cursor-pointer">Belum buat akun guru? Buat disini</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MAIN DASHBOARD -->
+    <div id="mainDashboard" class="hidden min-h-screen flex flex-col">
+        <header class="glass border-b border-emerald-500/20 px-6 py-4 flex flex-wrap justify-between items-center gap-4 sticky top-0 z-50">
+            <div class="flex items-center space-x-3">
+                <div class="p-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400"><i class="fa-solid fa-chalkboard-user text-xl"></i></div>
+                <div>
+                    <h2 id="teacherHeaderTitle" class="font-bold text-emerald-400 tracking-wider text-sm">Examify Teacher</h2>
+                    <p id="serverBadgeLabel" class="text-xs text-slate-400">Server: --</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-4">
+                <button onclick="logoutTeacher()" class="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-xl text-emerald-400 text-xs font-bold transition cursor-pointer">Keluar</button>
+                <div class="bg-slate-900/60 px-4 py-2 rounded-xl border border-slate-800 text-xs font-semibold">
+                    <i class="fa-regular fa-clock text-emerald-400 mr-1.5"></i><span id="liveClock">--:--:--</span> WIB
+                </div>
+            </div>
+        </header>
+
+        <nav class="bg-slate-900/80 border-b border-slate-800 px-6 flex space-x-6 text-sm font-semibold">
+            <button onclick="switchTab('create')" id="btnTabCreate" class="py-3.5 border-b-2 border-emerald-400 text-emerald-400 transition cursor-pointer">Buat Soal</button>
+            <button onclick="switchTab('grading')" id="btnTabGrading" class="py-3.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition cursor-pointer">Koreksi Soal</button>
+            <button onclick="switchTab('database')" id="btnTabDatabase" class="py-3.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition cursor-pointer">Database Nilai</button>
+            <button onclick="switchTab('report')" id="btnTabReport" class="py-3.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition cursor-pointer">Report Issue</button>
+        </nav>
+
+        <main class="flex-1 p-6 max-w-5xl mx-auto w-full">
+            <div id="tabCreate" class="space-y-4">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-slate-200"><i class="fa-solid fa-file-pen text-emerald-400 mr-2"></i>Form Pembuatan Soal & Atur Nilai per Soal</h3>
+                    <div class="space-x-2">
+                        <button onclick="addNewQuestionBox()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 font-bold rounded-xl text-xs transition cursor-pointer"><i class="fa-solid fa-plus mr-1"></i> Tambah Nomor Soal</button>
+                        <button onclick="releaseExam()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition cursor-pointer"><i class="fa-solid fa-paper-plane mr-1.5"></i> Kirim Soal ke Operator</button>
+                    </div>
+                </div>
+
+                <div class="glass p-6 rounded-2xl border border-emerald-500/20 space-y-4">
+                    <div>
+                        <label class="text-xs text-slate-300 font-medium">JUDUL UJIAN</label>
+                        <input type="text" id="examTitleInput" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm focus:outline-none focus:border-emerald-500" value="MATEMATIKA MINAT - XI IPA 1">
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-xs text-emerald-400 font-bold">ATUR WAKTU PENGERJAAN (Jam:Menit:Detik)</label>
+                            <input type="text" id="examDurationInput" class="w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl p-3 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" value="02:00:00" placeholder="02:00:00">
+                        </div>
+                        <div>
+                            <label class="text-xs text-emerald-400 font-bold">ATUR AKSES SOAL (DD/MM/YYYY / HH / MM / SS)</label>
+                            <input type="text" id="examAccessTimeInput" class="w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl p-3 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" value="28/02/2026 / 07 / 30 / 00" placeholder="28/02/2026 / 07 / 30 / 00">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="questionsContainer" class="space-y-4">
+                    <div class="glass p-6 rounded-2xl border border-emerald-500/20 space-y-4 question-card" data-index="1">
+                        <div class="flex justify-between items-center">
+                            <span class="px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-lg text-xs font-bold">Soal No. 1</span>
+                            <div class="flex items-center space-x-3">
+                                <div>
+                                    <label class="text-[10px] text-emerald-400 font-bold mr-1">ATUR NILAI:</label>
+                                    <input type="number" class="question-points w-16 bg-slate-900 border border-emerald-500/40 rounded-lg p-1 text-xs text-center font-bold text-white" value="20" min="1">
+                                </div>
+                                <select onchange="toggleQuestionFormat(this)" class="question-type bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs focus:outline-none focus:border-emerald-500">
+                                    <option value="pg">Pilihan Ganda (PG)</option>
+                                    <option value="essay">Esai (Uraian)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between items-center mb-1">
+                                <label class="text-xs text-slate-300 font-medium">PERTANYAAN (Support Bold / Italic / HTML)</label>
+                                <div class="space-x-1">
+                                    <button type="button" onclick="formatText(this, 'bold')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs font-bold cursor-pointer">B</button>
+                                    <button type="button" onclick="formatText(this, 'italic')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs italic cursor-pointer">I</button>
+                                    <label class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded text-xs cursor-pointer inline-block">
+                                        <i class="fa-regular fa-image mr-1"></i> Insert Image
+                                        <input type="file" accept="image/*" class="hidden" onchange="insertImageToQuestion(this)">
+                                    </label>
+                                </div>
+                            </div>
+                            <textarea rows="3" class="question-text w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm focus:outline-none focus:border-emerald-500" placeholder="Tuliskan soal... (Contoh: **Teks Tebal** atau *Teks Miring*)"></textarea>
+                            <div class="question-image-preview mt-2 hidden"></div>
+                        </div>
+                        <div class="options-container space-y-2">
+                            <label class="text-xs text-slate-300 font-medium">PILIHAN GANDA (PG)</label>
+                            <div class="flex items-center space-x-2"><input type="text" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Opsi A"></div>
+                            <div class="flex items-center space-x-2"><input type="text" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Opsi B"></div>
+                            <button type="button" onclick="addOption(this)" class="mt-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition cursor-pointer"><i class="fa-solid fa-plus mr-1"></i> Tambah Opsi</button>
+                        </div>
+                        <div class="answer-key-box pt-2 border-t border-slate-800">
+                            <label class="text-xs text-emerald-400 font-bold"><i class="fa-solid fa-key mr-1"></i> KUNCI JAWABAN (1 Huruf Cth: A / B / C / D)</label>
+                            <input type="text" maxlength="1" class="answer-key w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl p-2 text-sm uppercase text-center font-bold" placeholder="A">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tabGrading" class="hidden space-y-4">
+                <h3 class="text-lg font-bold text-slate-200"><i class="fa-solid fa-marker text-emerald-400 mr-2"></i>Koreksi & Verifikasi Nilai Siswa (Transparan)</h3>
+                <div id="gradingListContainer" class="space-y-4">
+                    <div class="glass p-6 rounded-2xl text-center text-slate-500 text-sm">Belum ada jawaban siswa yang masuk untuk dikoreksi.</div>
+                </div>
+            </div>
+
+            <div id="tabDatabase" class="hidden space-y-4">
+                <h3 class="text-lg font-bold text-slate-200"><i class="fa-solid fa-folder-open text-emerald-400 mr-2"></i>Database Nilai Siswa (Stack List)</h3>
+                <div id="databaseListContainer" class="space-y-3">
+                    <div class="glass p-6 rounded-2xl text-center text-slate-500 text-sm">Belum ada nilai yang diterima dan disimpan.</div>
+                </div>
+            </div>
+
+            <div id="tabReport" class="hidden space-y-4">
+                <h3 class="text-lg font-bold text-slate-200"><i class="fa-solid fa-headset text-emerald-400 mr-2"></i>Lapor Kendala Guru</h3>
+                <div class="glass p-6 rounded-2xl space-y-4 max-w-xl">
+                    <textarea rows="4" id="teacherReportMsg" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-4 text-sm focus:outline-none focus:border-emerald-500" placeholder="Tuliskan kendala..."></textarea>
+                    <button onclick="sendTeacherReport()" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition cursor-pointer">Kirim Laporan</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- FIREBASE CONFIG & APP LOGIC -->
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCJM0-eaQD6XYU5ZiY738SS0P8TEolyCdU",
+            authDomain: "examify-student.firebaseapp.com",
+            databaseURL: "https://examify-student-default-rtdb.firebaseio.com",
+            projectId: "examify-student",
+            storageBucket: "examify-student.firebasestorage.app",
+            messagingSenderId: "345148040667",
+            appId: "1:345148040667:web:29fd2ae9617d79f08c33fe",
+            measurementId: "G-SL1CYJWNS9"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let currentTeacher = null;
+        let questionCount = 1;
+        let isRegisterMode = false;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedTeacher = sessionStorage.getItem('active_teacher_session');
+            if(savedTeacher) {
+                currentTeacher = JSON.parse(savedTeacher);
+                document.getElementById('authScreen').classList.add('hidden');
+                document.getElementById('mainDashboard').classList.remove('hidden');
+                document.getElementById('teacherHeaderTitle').innerText = `${currentTeacher.name} (${currentTeacher.subject})`;
+                document.getElementById('serverBadgeLabel').innerText = `Server: ${currentTeacher.serverName}`;
+                switchTab('create');
+                loadTeacherRealtimeData();
+            }
+        });
+
+        function toggleAuthMode() {
+            isRegisterMode = !isRegisterMode;
+            const regFields = document.getElementById('regFields');
+            const title = document.getElementById('authTitle');
+            const sub = document.getElementById('authSubtitle');
+            const btn = document.getElementById('authSubmitBtn');
+            const toggleText = document.getElementById('toggleAuthText');
+            document.getElementById('loginErrorBox').classList.add('hidden');
+
+            if(isRegisterMode) {
+                regFields.classList.remove('hidden');
+                title.innerText = "REGISTRASI GURU";
+                sub.innerText = "Buat akun guru baru";
+                btn.innerText = "DAFTARKAN AKUN GURU";
+                toggleText.innerText = "Sudah punya akun? Masuk disini";
+            } else {
+                regFields.classList.add('hidden');
+                title.innerText = "EXAMIFY TEACHER";
+                sub.innerText = "Portal Guru & Pembuat Soal";
+                btn.innerText = "MASUK PORTAL GURU";
+                toggleText.innerText = "Belum buat akun guru? Buat disini";
+            }
+        }
+
+        document.getElementById('authForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const serverName = document.getElementById('serverInput').value.trim();
+            const deviceCode = document.getElementById('deviceCode').value.trim();
+            const pass = document.getElementById('authPassword').value.trim();
+            const errorBox = document.getElementById('loginErrorBox');
+            const errorText = document.getElementById('errorMsgText');
+
+            const serverSnap = await db.ref('servers/' + serverName).once('value');
+            if(!serverSnap.exists()) {
+                alert(`Server "${serverName}" tidak ditemukan atau belum aktif di sistem operator/Firebase!`);
+                return;
+            }
+
+            const teacherRef = db.ref(`servers/${serverName}/teachers/${deviceCode}`);
+
+            if(isRegisterMode) {
+                const regName = document.getElementById('regName').value.trim();
+                const regSubject = document.getElementById('regSubject').value.trim();
+
+                if(!regName || !regSubject) {
+                    alert("Semua kolom registrasi guru wajib diisi!");
+                    return;
+                }
+
+                const existing = await teacherRef.once('value');
+                if(existing.exists()) {
+                    alert("Kode perangkat guru sudah terdaftar!");
+                    return;
+                }
+
+                await teacherRef.set({ name: regName, subject: regSubject, deviceCode, pass, serverName });
+                alert("Registrasi akun guru berhasil! Silakan login.");
+                toggleAuthMode();
+                document.getElementById('deviceCode').value = deviceCode;
+                return;
+            }
+
+            const teacherSnap = await teacherRef.once('value');
+            const found = teacherSnap.val();
+
+            if(!found || found.pass !== pass) {
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            currentTeacher = found;
+            sessionStorage.setItem('active_teacher_session', JSON.stringify(currentTeacher));
+
+            document.getElementById('authScreen').classList.add('hidden');
+            document.getElementById('mainDashboard').classList.remove('hidden');
+            document.getElementById('teacherHeaderTitle').innerText = `${currentTeacher.name} (${currentTeacher.subject})`;
+            document.getElementById('serverBadgeLabel').innerText = `Server: ${serverName}`;
+            switchTab('create');
+            loadTeacherRealtimeData();
+        });
+
+        function logoutTeacher() { 
+            sessionStorage.removeItem('active_teacher_session'); 
+            location.reload(); 
+        }
+
+        function formatText(btn, type) {
+            const card = btn.closest('.question-card');
+            const textarea = card.querySelector('.question-text');
+            let start = textarea.selectionStart;
+            let end = textarea.selectionEnd;
+            let val = textarea.value;
+            let selectedText = val.substring(start, end);
+
+            let formatted = selectedText;
+            if(type === 'bold') formatted = `**${selectedText}**`;
+            if(type === 'italic') formatted = `*${selectedText}*`;
+
+            textarea.value = val.substring(0, start) + formatted + val.substring(end);
+            textarea.focus();
+        }
+
+        function insertImageToQuestion(input) {
+            if(input.files && input.files[0]) {
+                let reader = new FileReader();
+                reader.onload = function(e) {
+                    let card = input.closest('.question-card');
+                    let preview = card.querySelector('.question-image-preview');
+                    preview.innerHTML = `<img src="${e.target.result}" class="w-32 h-24 object-cover rounded border border-emerald-500/40" alt="Preview">`;
+                    preview.classList.remove('hidden');
+                    card.setAttribute('data-img', e.target.result);
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function toggleQuestionFormat(selectElement) {
+            const type = selectElement.value;
+            const card = selectElement.closest('.question-card');
+            const optionsContainer = card.querySelector('.options-container');
+            const answerKeyBox = card.querySelector('.answer-key-box');
+
+            if(type === 'essay') {
+                optionsContainer.innerHTML = `<label class="text-xs text-slate-300 font-medium">SOAL ESSAY / URAIAN</label><p class="text-[11px] text-slate-400 italic">Esai dinilai otomatis berdasarkan kata kunci yang diatur.</p>`;
+                answerKeyBox.innerHTML = `
+                    <label class="text-xs text-emerald-400 font-bold"><i class="fa-solid fa-key mr-1"></i> KATA KUNCI JAWABAN (Pisahkan dengan koma)</label>
+                    <input type="text" class="essay-keywords w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl p-2 text-sm text-white" placeholder="Contoh: planet, bintang, tata surya">
+                `;
+            } else {
+                optionsContainer.innerHTML = `
+                    <label class="text-xs text-slate-300 font-medium">PILIHAN GANDA (PG)</label>
+                    <div class="flex items-center space-x-2"><input type="text" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Opsi A"></div>
+                    <div class="flex items-center space-x-2"><input type="text" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Opsi B"></div>
+                    <button type="button" onclick="addOption(this)" class="mt-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition cursor-pointer"><i class="fa-solid fa-plus mr-1"></i> Tambah Opsi</button>
+                `;
+                answerKeyBox.innerHTML = `
+                    <label class="text-xs text-emerald-400 font-bold"><i class="fa-solid fa-key mr-1"></i> KUNCI JAWABAN (1 Huruf Cth: A / B / C / D)</label>
+                    <input type="text" maxlength="1" class="answer-key w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl p-2 text-sm uppercase text-center font-bold" placeholder="A">
+                `;
+            }
+        }
+
+        function addOption(buttonElement) {
+            const container = buttonElement.closest('.options-container');
+            const optionCount = container.querySelectorAll('.option-input').length + 1;
+            const optionLetter = String.fromCharCode(64 + optionCount);
+            const newDiv = document.createElement('div');
+            newDiv.className = "flex items-center space-x-2 mt-2";
+            newDiv.innerHTML = `<input type="text" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Opsi ${optionLetter}">`;
+            container.insertBefore(newDiv, buttonElement);
+        }
+
+        function addNewQuestionBox() {
+            questionCount++;
+            const container = document.getElementById('questionsContainer');
+            const card = document.createElement('div');
+            card.className = "glass p-6 rounded-2xl border border-emerald-500/20 space-y-4 question-card";
+            card.setAttribute('data-index', questionCount);
+            card.innerHTML = `
+                <div class="flex justify-between items-center">
+                    <span class="px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-lg text-xs font-bold">Soal No. ${questionCount}</span>
+                    <div class="flex items-center space-x-3">
+                        <div>
+                            <label class="text-[10px] text-emerald-400 font-bold mr-1">ATUR NILAI:</label>
+                            <input type="number" class="question-points w-16 bg-slate-900 border border-emerald-500/40 rounded-lg p-1 text-xs text-center font-bold text-white" value="20" min="1">
+                        </div>
+                        <select onchange="toggleQuestionFormat(this)" class="question-type bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs focus:outline-none focus:border-emerald-500">
+                            <option value="pg">Pilihan Ganda (PG)</option>
+                            <option value="essay">Esai (Uraian)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="text-xs text-slate-300 font-medium">PERTANYAAN</label>
+                        <div class="space-x-1">
+                            <button type="button" onclick="formatText(this, 'bold')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs font-bold cursor-pointer">B</button>
+                            <button type="button" onclick="formatText(this, 'italic')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs italic cursor-pointer">I</button>
+                            <label class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded text-xs cursor-pointer inline-block">
+                                <i class="fa-regular fa-image mr-1"></i> Insert Image
+                                <input type="file" accept="image/*" class="hidden" onchange="insertImageToQuestion(this)">
+                            </label>
+                        </div>
+                    </div>
+                    <textarea rows="3" class="question-text w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm focus:outline-none focus:border-emerald-500" placeholder="Tuliskan soal..."></textarea>
+                    <div class="question-image-preview mt-2 hidden"></div>
+                </div>
+                <div class="options-container space-y-2">
+                    <label class="text-xs text-slate-300 font-medium">PILIHAN GANDA (PG)</label>
+                    <div class="flex items-center space-x-2"><input type="text" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Opsi A"></div>
+                    <div class="flex items-center space-x-2"><input type="text" class="option-input w-full bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Opsi B"></div>
+                    <button type="button" onclick="addOption(this)" class="mt-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded-lg text-xs font-bold transition cursor-pointer"><i class="fa-solid fa-plus mr-1"></i> Tambah Opsi</button>
+                </div>
+                <div class="answer-key-box pt-2 border-t border-slate-800">
+                    <label class="text-xs text-emerald-400 font-bold"><i class="fa-solid fa-key mr-1"></i> KUNCI JAWABAN (1 Huruf Cth: A / B / C / D)</label>
+                    <input type="text" maxlength="1" class="answer-key w-full mt-1 bg-slate-900 border border-emerald-500/40 rounded-xl p-2 text-sm uppercase text-center font-bold" placeholder="A">
+                </div>
+            `;
+            container.appendChild(card);
+        }
+
+        async function releaseExam() {
+            const title = document.getElementById('examTitleInput').value.trim();
+            const durationStr = document.getElementById('examDurationInput').value.trim();
+            const accessTimeStr = document.getElementById('examAccessTimeInput').value.trim();
+
+            let parts = durationStr.split(':');
+            let durationSeconds = 7200;
+            if(parts.length === 3) {
+                durationSeconds = (parseInt(parts[0]) * 3600) + (parseInt(parts[1]) * 60) + parseInt(parts[2]);
+            }
+
+            const cards = document.querySelectorAll('.question-card');
+            let questionsList = [];
+            cards.forEach((card, idx) => {
+                const type = card.querySelector('.question-type') ? card.querySelector('.question-type').value : 'pg';
+                const text = card.querySelector('.question-text').value.trim();
+                const points = parseInt(card.querySelector('.question-points').value) || 20;
+                const image = card.getAttribute('data-img') || null;
+                
+                let answerKey = '';
+                let keywords = [];
+
+                if(type === 'pg') {
+                    let akInput = card.querySelector('.answer-key');
+                    answerKey = akInput ? akInput.value.trim().toUpperCase() : '';
+                } else {
+                    let kwInput = card.querySelector('.essay-keywords');
+                    if(kwInput) {
+                        keywords = kwInput.value.split(',').map(k => k.trim().toLowerCase()).filter(k => k.length > 0);
+                    }
+                }
+
+                let options = [];
+                card.querySelectorAll('.option-input').forEach(input => { if(input.value.trim()) options.push(input.value.trim()); });
+                
+                questionsList.push({ number: idx + 1, type, text, image, points, options, answerKey, keywords });
+            });
+
+            let examPayload = {
+                title: title,
+                teacher: currentTeacher.name,
+                serverName: currentTeacher.serverName,
+                duration: durationStr,
+                durationSeconds: durationSeconds,
+                accessTime: accessTimeStr,
+                questions: questionsList,
+                status: 'pending_operator',
+                time: new Date().toLocaleTimeString()
+            };
+
+            // Kirim soal secara real-time ke antrean pending operator di Firebase
+            await db.ref(`servers/${currentTeacher.serverName}/operator_pending_questions`).push(examPayload);
+
+            alert("Soal berhasil dikirim ke Operator secara real-time dengan jadwal akses [" + accessTimeStr + "]!");
+        }
+
+        function loadTeacherRealtimeData() {
+            // Ambil data submission siswa secara real-time dari Firebase
+            db.ref(`servers/${currentTeacher.serverName}/submissions`).on('value', async (snapshot) => {
+                let submissionsObj = snapshot.val() || {};
+                let gradingContainer = document.getElementById('gradingListContainer');
+                let subKeys = Object.keys(submissionsObj);
+
+                if(subKeys.length > 0) {
+                    let gradingHtml = '';
+                    for(let i = 0; i < subKeys.length; i++) {
+                        let subKey = subKeys[i];
+                        let sub = submissionsObj[subKey];
+                        let totalCalculatedScore = 0;
+                        let detailReviewHtml = '';
+
+                        // Ambil detail soal aktif terkait
+                        let examSnap = await db.ref(`servers/${currentTeacher.serverName}/active_exams/${sub.examKey || ''}`).once('value');
+                        let activeExam = examSnap.val() || {};
+
+                        if(activeExam.questions) {
+                            activeExam.questions.forEach((q, qIdx) => {
+                                let studentAns = sub.answers[qIdx] || '-';
+                                let qPoints = q.points || 20;
+
+                                if(q.type === 'pg') {
+                                    let isCorrect = (studentAns.trim().toUpperCase() === q.answerKey.trim().toUpperCase());
+                                    if(isCorrect) totalCalculatedScore += qPoints;
+                                    detailReviewHtml += `<div class="p-2 bg-slate-900 rounded-lg border border-slate-800 text-xs flex justify-between items-center">
+                                        <span><b>Soal ${qIdx+1} (PG - Poin: ${qPoints}):</b> ${q.text} (Kunci: <span class="text-emerald-400 font-bold">${q.answerKey}</span>)</span>
+                                        <span class="px-2 py-1 rounded font-bold ${isCorrect ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">Jawab: ${studentAns} (${isCorrect ? 'Benar' : 'Salah'})</span>
+                                    </div>`;
+                                } else {
+                                    let ansLower = studentAns.toLowerCase();
+                                    let matched = q.keywords.some(kw => ansLower.includes(kw));
+                                    let essayEarned = matched ? qPoints : 0;
+                                    totalCalculatedScore += essayEarned;
+                                    detailReviewHtml += `<div class="p-2 bg-slate-900 rounded-lg border border-slate-800 text-xs space-y-1">
+                                        <span><b>Soal ${qIdx+1} (Esai - Poin: ${qPoints}):</b> ${q.text} | <span class="text-amber-400">Kata Kunci: [${q.keywords.join(', ')}]</span></span>
+                                        <div class="text-slate-300 font-semibold flex justify-between">
+                                            <span>Jawaban Siswa: "${studentAns}"</span>
+                                            <span class="${matched ? 'text-emerald-400' : 'text-rose-400'} font-bold">${matched ? 'Benar (+'+qPoints+')' : 'Salah (0)'}</span>
+                                        </div>
+                                    </div>`;
+                                }
+                            });
+                        }
+
+                        gradingHtml += `<div class="glass p-5 rounded-2xl border border-emerald-500/30 space-y-4">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-bold text-white text-sm">${sub.studentName} [${sub.deviceCode}] - ${sub.clazz}</h4>
+                                    <p class="text-xs text-slate-400">Waktu Kirim: ${sub.time}</p>
+                                </div>
+                                <div class="text-right">
+                                    <span class="text-xs text-slate-400">Kalkulasi Sistem:</span>
+                                    <span class="text-lg font-bold text-emerald-400 ml-1">${totalCalculatedScore} Poin</span>
+                                </div>
+                            </div>
+                            <div class="space-y-1">${detailReviewHtml}</div>
+                            <button type="button" onclick="acceptAndSaveGrade('${sub.studentName}', '${sub.deviceCode}', ${totalCalculatedScore}, '${subKey}')" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition cursor-pointer"><i class="fa-solid fa-check mr-1"></i> Terima Nilai Kalkulasi & Simpan ke Database</button>
+                        </div>`;
+                    }
+                    gradingContainer.innerHTML = gradingHtml;
+                } else {
+                    gradingContainer.innerHTML = `<div class="glass p-6 rounded-2xl text-center text-slate-500 text-sm">Belum ada jawaban siswa yang masuk untuk dikoreksi.</div>`;
+                }
+            });
+
+            // Ambil data nilai tersimpan secara real-time dari Firebase
+            db.ref(`servers/${currentTeacher.serverName}/teacher_saved_grades`).on('value', (snapshot) => {
+                let data = snapshot.val();
+                let dbContainer = document.getElementById('databaseListContainer');
+                if(!data) {
+                    dbContainer.innerHTML = `<div class="glass p-6 rounded-2xl text-center text-slate-500 text-sm">Belum ada nilai yang diterima dan disimpan.</div>`;
+                    return;
+                }
+                let dbHtml = '';
+                Object.values(data).forEach(g => {
+                    dbHtml += `<div class="p-3 bg-slate-900 rounded-xl border border-emerald-500/30 flex justify-between items-center text-xs font-mono shadow-sm">
+                        <span class="text-emerald-400 font-bold">${g.formatString}</span>
+                        <span class="text-slate-400">${g.time}</span>
+                    </div>`;
+                });
+                dbContainer.innerHTML = dbHtml;
+            });
+        }
+
+        async function acceptAndSaveGrade(studentName, deviceCode, score, subKey) {
+            let formatString = `${studentName} [${deviceCode}] | Total Nilai Akhir: ${score} Poin`;
+            
+            // Simpan ke database nilai guru di Firebase
+            await db.ref(`servers/${currentTeacher.serverName}/teacher_saved_grades`).push({
+                formatString,
+                time: new Date().toLocaleTimeString()
+            });
+
+            // Hapus dari submissions aktif di Firebase
+            await db.ref(`servers/${currentTeacher.serverName}/submissions/${subKey}`).remove();
+
+            alert(`Nilai berhasil diterima dan disimpan: "${formatString}"`);
+        }
+
+        async function sendTeacherReport() {
+            const msg = document.getElementById('teacherReportMsg').value.trim();
+            if(!msg || !currentTeacher) return;
+            await db.ref(`servers/${currentTeacher.serverName}/reports`).push({
+                deviceCode: currentTeacher.deviceCode,
+                sender: currentTeacher.name + " (Guru)",
+                message: msg,
+                status: "unread",
+                time: new Date().toLocaleTimeString()
+            });
+            alert("Laporan terkirim ke Operator secara real-time.");
+            document.getElementById('teacherReportMsg').value = '';
+        }
+
+        function switchTab(t) {
+            ['create', 'grading', 'database', 'report'].forEach(tab => {
+                document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('hidden');
+                document.getElementById('btnTab' + tab.charAt(0).toUpperCase() + tab.slice(1)).className = "py-3.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition";
+            });
+            document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.remove('hidden');
+            document.getElementById('btnTab' + t.charAt(0).toUpperCase() + t.slice(1)).className = "py-3.5 border-b-2 border-emerald-400 text-emerald-400 transition";
+            if(t === 'database' || t === 'grading') loadTeacherRealtimeData();
+        }
+        setInterval(() => { document.getElementById('liveClock').innerText = new Date().toTimeString().split(' ')[0]; }, 1000);
+    </script>
+</body>
+</html>
